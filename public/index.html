@@ -1,1 +1,83 @@
+<!-- public/index.html -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>bmenu - 음료 주문</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #ffffff; color: #1f2328; }
+        .gh-border { border: 1px solid #d0d7de; }
+        .gh-bg-gray { background-color: #f6f8fa; }
+        .gh-btn-primary { background-color: #0969da; color: white; }
+        .gh-btn-primary:hover { background-color: #085fbe; }
+    </style>
+</head>
+<body class="font-sans antialiased">
+    <!-- 상단 헤더 -->
+    <header class="gh-border-b border-b py-4 px-6 mb-8 flex justify-between items-center">
+        <h1 id="site-title" class="text-xl font-semibold">Loading...</h1>
+        <a href="/admin.html" class="text-sm text-gray-500 hover:text-blue-600">Admin</a>
+    </header>
 
+    <main class="max-w-4xl mx-auto px-4">
+        <!-- 1. 메뉴 선택 구역 -->
+        <section class="mb-12">
+            <h2 class="text-lg font-medium mb-4">메뉴 선택</h2>
+            <div id="menu-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 메뉴 아이템들이 JS로 생성됩니다 -->
+                <p class="text-gray-500">메뉴를 불러오는 중입니다...</p>
+            </div>
+        </section>
+
+        <!-- 2. 선택 내역 구역 -->
+        <section class="mb-20">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-medium">주문 내역</h2>
+                <button id="toggle-view" class="text-xs gh-border rounded-md px-3 py-1 bg-white hover:bg-gray-50">
+                    보기 방식 변경
+                </button>
+            </div>
+            <div id="order-container" class="gh-border rounded-md overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead class="gh-bg-gray border-b">
+                        <tr id="order-header">
+                            <!-- 토글에 따라 헤더 내용 변경 -->
+                            <th class="p-3 text-sm font-semibold">사용자</th>
+                            <th class="p-3 text-sm font-semibold">메뉴</th>
+                        </tr>
+                    </thead>
+                    <tbody id="order-list" class="divide-y divide-gray-200">
+                        <!-- 내역들이 JS로 생성됩니다 -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- 주문 팝업 모달 -->
+    <div id="order-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-lg max-w-md w-full p-6 gh-border shadow-xl">
+            <h3 id="modal-menu-name" class="text-xl font-semibold mb-4">메뉴 이름</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">이름</label>
+                    <input type="text" id="user-name" class="w-full gh-border rounded-md p-2 outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">비밀번호 (4자리)</label>
+                    <input type="password" id="user-pw" maxlength="4" class="w-full gh-border rounded-md p-2 outline-ne focus:ring-2 focus:ring-blue-500">
+                </div>
+                <p class="text-xs text-gray-500 italic">비밀번호를 통해 선택한 메뉴 수정/삭제가 가능합니다.</p>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button onclick="closeModal()" class="px-4 py-2 text-sm gh-border rounded-md hover:bg-gray-50">취소</button>
+                <button id="submit-order" class="px-4 py-2 text-sm gh-btn-primary rounded-md">주문하기</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>
