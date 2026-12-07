@@ -1,1 +1,10 @@
 
+name = "bmenu-worker"
+main = "src/index.js"
+compatibility_date = "2024-05-01"
+
+# D1 데이터베이스 바인딩 설정
+[[d1_databases]]
+binding = "DB"               # 코드 내에서 env.DB로 접근하기 위한 이름
+database_name = "drink-db"  # 생성하신 D1 데이터베이스 이름
+database_id = "827d42e4-24bd-4849-b6a2-12c921497225" 
