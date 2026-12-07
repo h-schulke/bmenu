@@ -1,1 +1,7 @@
+name = "bmenu"
+compatibility_date = "2024-01-01"
 
+[[d1_databases]]
+binding = "DB" # 코드에서 사용하는 이름
+database_name = "drink-db" # 실제 생성한 DB 이름
+database_id = "6088b629-9af8-431f-8a5a-0ac071ccfa60" # D1 대시보드에 적혀있는 UUID (반드시 본인의 ID로 교체)
