@@ -1,4 +1,5 @@
 // functions/api/menus.js
+// update for binding  
 
 export async function GET(context) {
     const { env } = context;
