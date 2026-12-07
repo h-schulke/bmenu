@@ -1,1 +1,53 @@
-
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>bmenu - 음료 주문</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>body { background-color: #ffffff; color: #1f2328; }.gh-border { border: 1px solid #d0d7de; }.gh-bg-gray { background-color: #f6f8fa; }.gh-btn-primary { background-color: #0969da; color: white; }.gh-btn-primary:hover { background-color: #085fbe; }</style>
+</head>
+<body class="font-sans antialiased">
+    <header class="gh-border-b border-b py-4 px-6 mb-8 flex justify-between items-center">
+        <h1 id="site-title" class="text-xl font-semibold">Loading...</h1>
+        <a href="/admin.html" class="text-sm text-gray-500 hover:text-blue-600">Admin</a>
+    </header>
+    <main class="max-w-4xl mx-auto px-4">
+        <section class="mb-12"><h2 class="text-lg font-medium mb-4">메뉴 선택</h2><div id="menu-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div></section>
+        <section class="mb-20"><div class="flex justify-between items-center mb-4"><h2 class="text-lg font-medium">주문 내역</h2><button id="toggle-view" class="text-xs gh-border rounded-md px-3 py-1 bg-white hover:bg-gray-50">보기 방식 변경</button></div><div id="order-container" class="gh-border rounded-md overflow-hidden"><table class="w-full text-left border-collapse"><thead class="gh-bg-gray border-b"><tr id="order-header"><th class="p-3 text-sm font-semibold">사용자</th><th class="p-3 text-sm font-semibold">메뉴</th></tr></thead><tbody id="order-list" class="divide-y divide-gray-200"></tbody></table></div></section>
+    </main>
+    <div id="order-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-lg max-w-md w-full p-6 gh-border shadow-xl">
+            <h3 id="modal-menu-name" class="text-xl font-semibold mb-4">메뉴 이름</h3>
+            <div class="space-y-4">
+                <div><label class="block text-sm font-medium mb-1">이름</label><input type="text" id="user-name" class="w-full gh-border rounded-md p-2 outline-none focus:ring-2 focus:ring-blue-500"></div>
+                <div><label class="block text-sm font-medium mb-1">비밀번호 (4자리)</label><input type="password" id="user-pw" maxlength="4" class="w-full gh-border rounded-md p-2 outline-none focus:ring-2 focus:ring-blue-500"></div>
+                <p class="text-xs text-gray-500 italic">비밀번호를 통해 선택한 메뉴 수정/삭제가 가능합니다.</p>
+            </div>
+            <div class="mt-6 flex justify-end gap-2"><button onclick="closeModal()" class="px-4 py-2 text-sm gh-border rounded-md hover:bg-gray-50">취소</button><button id="submit-order" class="px-4 py-2 text-sm gh-btn-primary rounded-md">주문하기</button></div>
+        </div>
+    </div>
+    <script>
+        let currentView = 'user'; let selectedMenuId = null;
+        document.addEventListener('DOMContentLoaded', async () => {
+            try { const res = await fetch('/api/main/settings'); const data = await res.json(); document.getElementById('site-title').innerText = data.site_title; } catch(e){}
+            try { const res = await fetch('/api/main/menus'); const menus = await res.json(); document.getElementById('menu-container').innerHTML = menus.map(m => `<div onclick="openModal(${m.id}, '${m.category}/${m.name}')" class="p-3 gh-border rounded-md cursor-pointer hover:bg-gray-50 transition-colors flex justify-between"><span class="font-medium">${m.category}/${m.name}</span><span class="text-gray-400 text-sm">선택 ➔</span></div>`).join(''); } catch(e){}
+            loadOrders();
+            document.getElementById('toggle-view').addEventListener('click', () => { currentView = currentView === 'user' ? 'menu' : 'user'; loadOrders(); });
+            document.getElementById('submit-order').addEventListener('click', submitOrder);
+        });
+        async function loadOrders() {
+            const list = document.getElementById('order-list'); const header = document.getElementById('order-header');
+            try { const res = await fetch('/api/main/orders'); const orders = await res.json();
+                if (currentView === 'user') { header.innerHTML = '<th class="p-3 text-sm font-semibold">사용자</th><th class="p-3 text-sm font-semibold">메뉴</th>'; list.innerHTML = orders.map(o => `<tr class="border-b"><td class="p-3 text-sm">${o.user_name}</td><td class="p-3 text-sm">${o.menu_name}</td></tr>`).join(''); } 
+                else { header.innerHTML = '<th class="p-3 text-sm font-semibold">메뉴</th><th class="p-3 text-sm font-semibold">사용자</th>'; const grouped = orders.reduce((acc, curr) => { acc[curr.menu_name] = acc[curr.menu_name] ? acc[curr.menu_name] + ', ' + curr.user_name : curr.user_name; return acc; }, {}); list.innerHTML = Object.entries(grouped).map(([menu, users]) => `<tr class="border-b"><td class="p-3 text-sm">${menu}</td><td class="p-3 text-sm">${users}</td></tr>`).join(''); }
+            } catch(e) { list.innerHTML = '<tr><td colspan="2" class="p-3 text-center text-gray-500">내역이 없습니다.</td></tr>'; }
+        }
+        function openModal(id, name) { selectedMenuId = id; document.getElementById('modal-menu-name').innerText = name; document.getElementById('order-modal').style.display = 'flex'; }
+        function closeModal() { document.getElementById('order-modal').style.display = 'none'; document.getElementById('user-name').value = ''; document.getElementById('user-pw').value = ''; }
+        async function submitOrder() {
+            const user_name = document.getElementById('user-name').value; const user_pw = document.getElementById('user-pw').value;
+            if (!user_name || user_pw.length !== 4) { alert('이름과 4자리 비밀번호를 입력하세요.'); return; }
+            try { const res = await fetch('/api/main/orders', { method: 'POST', body: JSON.stringify({ menu_id: selectedMenuId, user_name, user_pw }), headers: { 'Content-Type': 'application/json' } }); if(res.ok) { alert('주문 완료!'); closeModal(); loadOrders(); } } catch(e){}
+        }
+    </script>
+</body></html>
