@@ -1,16 +1,12 @@
 {
-  "name": "bmenu",
+  "name": "b2menu",
   "version": "1.0.0",
   "private": true,
-  "scripts": {
-    "deploy": "wrangler pages deploy src"
+  "dependencies": {
+    "hono": "^4.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240304.0",
-    "typescript": "^5.4.0",
-    "wrangler": "^3.0.0"
-  },
-  "dependencies": {
-    "hono": "^4.0.0"
+    "typescript": "^5.0.0"
   }
 }
