@@ -215,5 +215,8 @@ app.get('/admin', async (c) => {
 })
 
 export const onRequest = async (context) => {
-  return app.fetch(context.request, context.env, context.executionContext)
-}
+  // Hono의 fetch 결과(Response 객체)를 받아서 
+  // Cloudflare Pages가 기대하는 표준 Response 형식으로 명확히 반환합니다.
+  const response = await app.fetch(context.request, context.env, context.executionContext);
+  return response;
+};
