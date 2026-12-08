@@ -470,4 +470,6 @@ app.get('/admin', async (c) => {
   return html('관리자 페이지', body);
 })
 
-export default app.fetch
+export const onRequest = async (context) => {
+  return app.fetch(context.request, context.env, context.executionContext);
+};
