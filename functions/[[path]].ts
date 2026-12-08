@@ -1,4 +1,4 @@
-// functions/[[path]].ts
+// functions/[[path]].ts (Part 1)
 
 interface Env {
   DB: D1Database;
@@ -70,6 +70,10 @@ const userPage = (siteTitle: string) => {
                 <!-- 주문 내역이 렌더링됨 -->
             </div>
         </div>
+
+        <div class="text-center mt-12">
+            <a href="/login" class="text-xs text-gray-400 hover:text-gray-600 transition-colors">관리자 로그인</a>
+        </div>
     </div>
 
     <!-- 주문 팝업 -->
@@ -94,9 +98,27 @@ const userPage = (siteTitle: string) => {
         </div>
     </div>
 
+    <!-- 사용자 수정/삭제 팝업 -->
+    <div id="manage-modal" class="fixed inset-0 modal-bg hidden flex items-center justify-center p-4 z-50">
+        <div class="gh-card max-w-sm w-full p-6 shadow-2xl">
+            <h3 class="text-xl font-bold mb-4">주문 관리</h3>
+            <div class="space-y-4">
+                <p class="text-sm text-gray-600">본인 확인을 위해 비밀번호 4자리를 입력해주세요.</p>
+                <div>
+                    <input id="manage-pw" type="password" maxlength="4" class="w-full border gh-border p-2 rounded-md outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="closeManageModal()" class="flex-1 gh-btn-secondary py-2 rounded-md">취소</button>
+                    <button onclick="confirmManageAction()" class="flex-1 gh-btn-primary py-2 rounded-md font-bold text-red-600" style="background-color: #fee2e2; color: #dc2626; border: 1px solid #fca5a5">삭제하기</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         let currentMenuId = null;
-        let viewMode = 'user'; // 'user' or 'menu'
+        let currentOrderId = null;
+        let viewMode = 'user';
 
         async function loadMenus() {
             const res = await fetch('/api/menus');
@@ -104,7 +126,7 @@ const userPage = (siteTitle: string) => {
             const grid = document.getElementById('menu-grid');
             grid.innerHTML = menus.map(m => \`
                 <button onclick="openOrderModal(\${m.id}, '\${m.name}')" class="gh-card p-4 text-left hover:border-blue-500 transition-all group">
-                    <span class="text-xs font-medium text-gray-400 block mb-1">\${m.category || '일반'}</span>
+                    <span class="text-xs font-medium text-gray-400 block mb-1">\${m.category || '일반'}/\${m.name}</span>
                     <span class="font-semibold text-lg group-hover:text-blue-600">\${m.name}</span>
                     <span class="text-gray-500 text-sm ml-2">\${m.price}원</span>
                 </button>
@@ -115,33 +137,31 @@ const userPage = (siteTitle: string) => {
             const res = await fetch('/api/orders');
             const orders = await res.json();
             const container = document.getElementById('order-container');
-            
             if (orders.length === 0) {
                 container.innerHTML = '<p class="text-center py-6 text-gray-400 text-sm">현재 주문 내역이 없습니다.</p>';
                 return;
             }
 
             if (viewMode === 'user') {
-                // 사용자별 그룹화
                 const grouped = {};
                 orders.forEach(o => {
-                    const user = o.user_name;
-                    if(!grouped[user]) grouped[user] = [];
-                    grouped[user].push(o);
+                    if(!grouped[o.user_name]) grouped[o.user_name] = [];
+                    grouped[o.user_name].push(o);
                 });
                 container.innerHTML = Object.entries(grouped).map(([user, items]) => \`
                     <div class="flex justify-between items-center p-3 gh-border rounded-md bg-white">
                         <span class="font-bold">\${user}</span>
-                        <span class="text-sm text-gray-600">\${items.map(i => i.menu_name).join(', ')}</span>
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm text-gray-600">\${items.map(i => i.menu_name).join(', ')}</span>
+                            <button onclick="openManageModal(\${items[0].id})" class="text-xs text-blue-500 underline">수정/삭제</button>
+                        </div>
                     </div>
                 \`).join('');
             } else {
-                // 메뉴별 그룹화
                 const grouped = {};
                 orders.forEach(o => {
-                    const menu = o.menu_name;
-                    if(!grouped[menu]) grouped[menu] = [];
-                    grouped[menu].push(o.user_name);
+                    if(!grouped[o.menu_name]) grouped[o.menu_name] = [];
+                    grouped[o.menu_name].push(o.user_name);
                 });
                 container.innerHTML = Object.entries(grouped).map(([menu, users]) => \`
                     <div class="flex justify-between items-center p-3 gh-border rounded-md bg-white">
@@ -168,17 +188,33 @@ const userPage = (siteTitle: string) => {
             const user_name = document.getElementById('user-name').value;
             const user_pw = document.getElementById('user-pw').value;
             if (!user_name || user_pw.length !== 4) return alert('이름과 4자리 비밀번호를 정확히 입력해주세요.');
-
             const res = await fetch('/api/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ menu_id: currentMenuId, user_name, user_pw })
             });
-            if (res.ok) {
-                alert('주문이 완료되었습니다!');
-                closeModal();
-                loadOrders();
-            }
+            if (res.ok) { alert('주문이 완료되었습니다!'); closeModal(); loadOrders(); }
+        }
+
+        function openManageModal(id) {
+            currentOrderId = id;
+            document.getElementById('manage-modal').classList.remove('hidden');
+        }
+
+        function closeManageModal() {
+            document.getElementById('manage-modal').classList.add('hidden');
+            document.getElementById('manage-pw').value = '';
+        }
+
+        async function confirmManageAction() {
+            const pw = document.getElementById('manage-pw').value;
+            const res = await fetch('/api/orders/manage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: currentOrderId, user_pw: pw })
+            });
+            if (res.ok) { alert('삭제되었습니다.'); closeManageModal(); loadOrders(); } 
+            else { alert('비밀번호가 틀렸습니다.'); }
         }
 
         function toggleViewMode() {
@@ -192,6 +228,7 @@ const userPage = (siteTitle: string) => {
     </script>
     `);
 };
+/* [Part 1에 이어지는 코드입니다] */
 
 const adminPage = () => {
     return layout("B2Menu - 관리자", `
@@ -215,7 +252,7 @@ const adminPage = () => {
             <section class="gh-card p-6">
                 <h2 class="text-lg font-bold mb-4">메뉴 구성 및 순서 관리</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-6">
-                    <input id="m-order" type="number" placeholder="순서(숫자)" class="border gh-border p-2 rounded-md w-20">
+                    <input id="m-order" type="number" placeholder="순서" class="border gh-border p-2 rounded-md w-20">
                     <input id="m-cat" type="text" placeholder="분류 (예: 커피)" class="border gh-border p-2 rounded-md">
                     <input id="m-name" type="text" placeholder="메뉴명" class="border gh-border p-2 rounded-md">
                     <input id="m-price" type="number" placeholder="가격" class="border gh-border p-2 rounded-md">
@@ -225,11 +262,7 @@ const adminPage = () => {
                     <table class="w-full text-left text-sm">
                         <thead class="bg-gray-50 border-b gh-border">
                             <tr>
-                                <th class="p-3">순서</th>
-                                <th class="p-3">분류</th>
-                                <th class="p-3">메뉴명</th>
-                                <th class="p-3">가격</th>
-                                <th class="p-3 text-right">관리</th>
+                                <th class="p-3">순서</th><th class="p-3">분류</th><th class="p-3">메뉴명</th><th class="p-3">가격</th><th class="p-3 text-right">관리</th>
                             </tr>
                         </thead>
                         <tbody id="menu-list-table"></tbody>
@@ -245,55 +278,6 @@ const adminPage = () => {
         </div>
     </div>
 
-    <script>
-        async function loadAdminData() {
-            await loadSiteTitle();
-            await loadMenus();
-            await loadOrders();
-        }
-
-        async function loadSiteTitle() {
-            const res = await fetch('/api/setting');
-            const data = await res.json();
-            const setting = JSON.parse(data?.value || '{}');
-            document.getElementById('site-title').value = setting.title || '';
-        }
-
-        async function saveSiteTitle() {
-            const title = document.getElementById('site-title').value;
-            await fetch('/api/setting', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title })
-            });
-            alert('제목이 저장되었습니다.');
-            location.reload();
-        }
-
-        async function loadMenus() {
-            const res = await fetch('/api/menus');
-            const menus = await res.json();
-            const table = document.getElementById('menu-list-table');
-            table.innerHTML = menus.map(m => \`
-                <tr class="border-b gh-border hover:bg-gray-50">
-                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'sort_order', this.value)" type="number" value="\${m.sort_order}" class="w-12 border p-1 rounded"></td>
-                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'category', this.value)" type="text" value="\${m.category}" class="border p-1 rounded"></td>
-                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'name', this.value)" type="text" value="\${m.name}" class="border p-1 rounded"></td>
-                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'price', this.value)" type="number" value="\${m.price}" class="border p-1 rounded"></td>
-                    <td class="p-3 text-right"><button onclick="deleteMenu(\${m.id})" class="text-red-500 hover:underline">삭제</button></td>
-                </tr>
-            \`).join('');
-        }
-
-        async function addMenu() {
-            const sort_order = document.getElementById('m-order').value;
-            const category = document.getElementById('m-cat').value;
-            const name = document.getElementById('m-name').value;
-            const price = document.getElementById('m-price').value;
-            if (!name || !price) return
-            // ... (앞부분 layout, userPage, adminPage의 상단 HTML 부분은 이전 답변과 동일합니다)
-
-/* [adminPage의 <script> 부분부터 이어집니다] */
     <script>
         async function loadAdminData() {
             await loadSiteTitle();
@@ -373,9 +357,9 @@ const adminPage = () => {
             const list = document.getElementById('order-list-admin');
             list.innerHTML = orders.map(o => \`
                 <div class="flex justify-between items-center p-3 gh-border rounded-md bg-white">
-                    <div>
+                    <div class="flex items-center gap-2">
                         <span class="font-bold">\${o.user_name}</span> 
-                        <span class="text-gray-500 ml-2">\${o.menu_name}</span>
+                        <span class="text-gray-500">\${o.menu_name}</span>
                     </div>
                     <button onclick="deleteOrder(\${o.id})" class="text-red-500 text-xs underline">삭제</button>
                 </div>
@@ -430,6 +414,7 @@ const loginPage = () => {
     </script>
     `);
 };
+/* [Part 2에 이어지는 최종 부분입니다] */
 
 // --- Main Request Handler ---
 export const onRequest = async (context) => {
@@ -440,6 +425,8 @@ export const onRequest = async (context) => {
 
     try {
         // 1. API Routes
+        
+        // 사이트 설정 API
         if (path === '/api/setting') {
             if (method === 'GET') {
                 const setting = await dbFirst(env.DB, 'SELECT * FROM settings LIMIT 1');
@@ -452,6 +439,7 @@ export const onRequest = async (context) => {
             }
         }
 
+        // 메뉴 관리 API
         if (path === '/api/menus') {
             if (method === 'GET') {
                 const menus = await dbAll(env.DB, 'SELECT * FROM menus ORDER BY sort_order ASC, id ASC');
@@ -479,6 +467,7 @@ export const onRequest = async (context) => {
             }
         }
 
+        // 주문 관리 API
         if (path === '/api/orders') {
             if (method === 'GET') {
                 const orders = await dbAll(env.DB, 'SELECT orders.*, menus.name as menu_name FROM orders JOIN menus ON orders.menu_id = menus.id ORDER BY orders.id DESC');
@@ -488,6 +477,21 @@ export const onRequest = async (context) => {
                 const { menu_id, user_name, user_pw } = await request.json();
                 await dbRun(env.DB, 'INSERT INTO orders (menu_id, user_name, user_pw) VALUES (?, ?, ?)', [menu_id, user_name, user_pw]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+            }
+        }
+
+        // 사용자 자가 관리(삭제) API
+        if (path === '/api/orders/manage') {
+            if (method === 'POST') {
+                const { order_id, user_pw } = await request.json();
+                const order = await dbFirst(env.DB, 'SELECT user_pw FROM orders WHERE id = ?', [order_id]);
+                
+                if (order && order.user_pw === user_pw) {
+                    await dbRun(env.DB, 'DELETE FROM orders WHERE id = ?', [order_id]);
+                    return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+                } else {
+                    return new Response(JSON.stringify({ error: 'Password mismatch' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+                }
             }
         }
 
