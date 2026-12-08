@@ -215,8 +215,20 @@ app.get('/admin', async (c) => {
 })
 
 export const onRequest = async (context) => {
-  // Hono의 fetch 결과(Response 객체)를 받아서 
-  // Cloudflare Pages가 기대하는 표준 Response 형식으로 명확히 반환합니다.
-  const response = await app.fetch(context.request, context.env, context.executionContext);
-  return response;
+  try {
+    const response = await app.fetch(context.request, context.env, context.executionContext);
+    
+    // Hono의 Response 객체에서 본문과 헤더를 추출하여 
+    // Cloudflare Pages가 100% 인식할 수 있는 표준 Response 객체로 새로 만듭니다.
+    const body = await response.text();
+    const headers = new Headers(response.headers);
+    
+    return new Response(body, {
+      status: response.status,
+      headers: headers
+    });
+  } catch (e) {
+    console.error(e);
+    return new Response("Internal Server Error", { status: 500 });
+  }
 };
