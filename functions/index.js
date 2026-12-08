@@ -222,4 +222,127 @@ app.get('/', async (c) => {
 app.get('/admin', async (c) => {
   const body = `
   <div class="max-w-2xl mx-auto px-4 py-8">
-    <header class="flex items-center justify
+    <header class="flex items-center justify-between mb-8 border-b pb-4">
+      <h1 class="text-2xl font-bold">관리자 페이지</h1>
+      <a href="/" class="text-sm text-slate-600 hover:text-slate-900 underline">홈으로 이동</a>
+    </header>
+
+    <div id="loginSection" class="max-w-sm mx-auto mt-20 p-6 border border-slate-200 rounded-lg shadow-sm bg-white">
+      <h2 class="text-lg font-bold mb-4">로그인</h2>
+      <div class="space-y-3">
+        <input type="text" id="adminId" placeholder="아이디" class="github-input">
+        <input type="password" id="adminPw" placeholder="비밀번호" class="github-input">
+        <button id="adminLoginBtn" class="w-full github-btn">로그인</button>
+      </div>
+    </div>
+
+    <div id="adminPanel" class="hidden space-y-8">
+      <!-- 사이트 제목 설정 -->
+      <div class="border border-slate-200 p-4 rounded-lg bg-white">
+        <label class="block text-sm font-medium mb-2">사이트 제목 수정</label>
+        <div class="flex gap-2">
+          <input type="text" id="siteTitleInput" class="github-input">
+          <button id="saveTitleBtn" class="github-btn">저장</button>
+        </div>
+      </div>
+
+      <!-- 메뉴 관리 -->
+      <div class="border border-slate-200 p-4 rounded-lg bg-white">
+        <h3 class="font-bold mb-4">메뉴 관리 (순서/분류/이름)</h3>
+        <div id="menuAdminList" class="space-y-3 mb-4"></div>
+        <div class="grid grid-cols-3 gap-2 mb-4">
+          <input type="number" id="newOrder" placeholder="순서" class="github-input">
+          <input type="text" id="newCat" placeholder="분류" class="github-input">
+          <input type="text" id="newName" placeholder="이름" class="github-input">
+        </div>
+        <button id="addMenuBtn" class="w-full github-btn">새 메뉴 추가</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const adminId = 'admin';
+    const adminPw = 'init123';
+
+    document.getElementById('adminLoginBtn').onclick = () => {
+      const id = document.getElementById('adminId').value;
+      const pw = document.getElementById('adminPw').value;
+      if (id === adminId && pw === adminPw) {
+        document.getElementById('loginSection').classList.add('hidden');
+        document.getElementById('adminPanel').classList.remove('hidden');
+        loadAdminData();
+      } else {
+        alert('로그인 정보가 틀렸습니다.');
+      }
+    };
+
+    async function loadAdminData() {
+      const setRes = await fetch('/api/setting');
+      const setDate = await setRes.json();
+      document.getElementById('siteTitleInput').value = setDate.site_title;
+
+      const menRes = await fetch('/api/menus');
+      const menus = await menRes.json();
+      renderAdminMenus(menus);
+    }
+
+    function renderAdminMenus(menus) {
+      const list = document.getElementById('menuAdminList');
+      list.innerHTML = menus.map(m => \`
+        <div class="flex items-center gap-2 p-2 border-b border-slate-100">
+          <input type="number" value="\${m.order_num}" onchange="updateMenu(\${m.id}, 'order_num', this.value)" class="w-16 github-input">
+          <input type="text" value="\${m.category}" onchange="updateMenu(\${m.id}, 'category', this.value)" class="flex-1 github-input">
+          <input type="text" value="\${m.name}" onchange="updateMenu(\${m.id}, 'name', this.value)" class="flex-1 github-input">
+          <button onclick="deleteMenu(\${m.id})" class="text-red-500 hover:text-red-700 text-xs">삭제</button>
+        </div>
+      \`).join('');
+    }
+
+    document.getElementById('saveTitleBtn').onclick = async () => {
+      const site_title = document.getElementById('siteTitleInput').value;
+      await fetch('/api/setting', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ site_title })
+      });
+      alert('저장되었습니다.');
+    };
+
+    document.getElementById('addMenuBtn').onclick = async () => {
+      const order_num = document.getElementById('newOrder').value;
+      const category = document.getElementById('newCat').value;
+      const name = document.getElementById('newName').value;
+      await fetch('/api/menus', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ order_num: parseInt(order_num), category, name })
+      });
+      location.reload();
+    };
+
+    async function updateMenu(id, key, value) {
+      const res = await fetch('/api/menus');
+      const menus = await res.json();
+      const m = menus.find(x => x.id === id);
+      await fetch('/api/menus/' + id, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ...m, [key]: value })
+      });
+    }
+
+    async function deleteMenu(id) {
+      if (confirm('삭제하시겠습니까?')) {
+        await fetch('/api/menus/' + id, { method: 'DELETE' });
+        location.reload();
+      }
+    }
+  </script>
+  `;
+  return html('관리자 페이지', body);
+})
+
+// ---------- 최종 내보내기 (Cloudflare Pages 필수 설정) ----------
+export const onRequest = async (context) => {
+  return app.fetch(context.request, context.env, context.executionContext);
+};
