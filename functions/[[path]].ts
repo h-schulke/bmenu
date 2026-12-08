@@ -326,22 +326,34 @@ const adminPage = () => {
             const category = document.getElementById('m-cat').value;
             const name = document.getElementById('m-name').value;
             const price = document.getElementById('m-price').value;
+            
             if (!name) return alert('메뉴명은 필수 입력 항목입니다.');
 
-            await fetch('/api/menus', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sort_order, category, name, price: price || null })
-            });
-            document.getElementById('m-order').value = '';
-            document.getElementById('m-cat').value = '';
-            document.getElementById('m-name').value = '';
-            document.getElementById('m-price').value = '';
-            loadMenus();
+            try {
+                const res = await fetch('/api/menus', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        sort_order: sort_order || 0, 
+                        category: category || '일반', 
+                        name: name, 
+                        price: price === '' ? null : price 
+                    })
+                });
+                if(res.ok) {
+                    document.getElementById('m-order').value = '';
+                    document.getElementById('m-cat').value = '';
+                    document.getElementById('m-name').value = '';
+                    document.getElementById('m-price').value = '';
+                    loadMenus();
+                }
+            } catch (e) {
+                alert('메뉴 추가 중 오류가 발생했습니다.');
+            }
         }
 
         async function updateMenu(id, field, value) {
-            // 가격의 경우 빈 값일 때 null로 처리하여 '가격 없음' 구현
+            // 가격 필드일 때 빈 값이면 null로 전송
             const finalValue = (field === 'price' && value === '') ? null : value;
             await fetch(\`/api/menus/\${id}\`, {
                 method: 'PUT',
@@ -423,9 +435,8 @@ const loginPage = () => {
     </script>
     `);
 };
-/* [Part 2에 이어지는 최종 부분입니다] */
+/* [Part 2에 이어지는 최종 Part 3 전체 코드입니다] */
 
-// --- Main Request Handler ---
 export const onRequest = async (context) => {
     const { request, env } = context;
     const url = new URL(request.url);
@@ -456,8 +467,8 @@ export const onRequest = async (context) => {
             }
             if (method === 'POST') {
                 const { sort_order, category, name, price } = await request.json();
-                // price가 빈 문자열이거나 null이면 null로 저장 (가격 옵션화)
-                const finalPrice = (price === '' || price === null) ? null : price;
+                // 가격이 null이거나 빈 문자열이면 DB에 null로 저장 (옵션 처리)
+                const finalPrice = (price === '' || price === null || price === undefined) ? null : price;
                 await dbRun(env.DB, 'INSERT INTO menus (sort_order, category, name, price) VALUES (?, ?, ?, ?)', [sort_order || 0, category || '일반', name, finalPrice]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
             }
@@ -470,8 +481,8 @@ export const onRequest = async (context) => {
                 const field = Object.keys(updateData)[0];
                 let value = updateData[field];
                 
-                // 가격 수정 시 빈 값일 경우 null 처리
-                if (field === 'price' && value === '') {
+                // 수정 시 가격이 빈 값일 경우 명시적으로 null 처리
+                if (field === 'price' && (value === '' || value === null)) {
                     value = null;
                 }
                 
@@ -502,7 +513,6 @@ export const onRequest = async (context) => {
             if (method === 'POST') {
                 const { order_id, user_pw } = await request.json();
                 const order = await dbFirst(env.DB, 'SELECT user_pw FROM orders WHERE id = ?', [order_id]);
-                
                 if (order && order.user_pw === user_pw) {
                     await dbRun(env.DB, 'DELETE FROM orders WHERE id = ?', [order_id]);
                     return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
