@@ -96,31 +96,76 @@ app.get('/', async (c) => {
   </div>
   <script>
     const menus=${mj}, orders=${oj}, isMV=false;
-    function rm(){document.getElementById('g').innerHTML=menus.map(m=>\`<div class="border border-slate-200 rounded-lg p-4 hover:bg-slate-50 cursor-pointer"><span class="text-xs text-slate-400">\${m.category}</span><h3 class="text-lg font-semibold mt-1">\${m.name}</h3><button onclick="om(\${m.id},'\${m.category}/\${m.name}')" class="mt-3 w-full b">선택하기</button></div>\`).join('')}
+    function rm(){
+      document.getElementById('g').innerHTML=menus.map(m=>'<div class="border border-slate-200 rounded-lg p-4 hover:bg-slate-50 cursor-pointer"><span class="text-xs text-slate-400">'+m.category+'</span><h3 class="text-lg font-semibold mt-1">'+m.name+'</h3><button onclick="om('+m.id+',\''+m.category+'/'+m.name+'\')" class="mt-3 w-full b">선택하기</button></div>').join('')
+    }
     function ro(){
       const con=document.getElementById('oc'); let h='';
-      if(!isMV){const bu={};orders.forEach(o=>{if(!bu[o.user_name])bu[o.user_name]=[];bu[o.user_name].push(o)});Object.entries(bu).forEach(([u,its])=>{h+=`<div class="mb-4"><div class="font-semibold text-slate-700 mb-2">\${u}</div>`;its.forEach(o=>{const m=menus.find(x=>x.id==o.menu_id);h+=`<div class="flex justify-between items-center px-3 py-2 bg-white rounded border border-slate-200 mb-2"><span class="text-sm">\${m?m.category+' / '+m.name:'?'}</span><button onclick="oe(\${o.id})" class="text-xs text-slate-500 hover:text-red-600">관리</button></div>`});h+=`</div>`})}
-      else{const bm={};orders.forEach(o=>{if(!bm[o.menu_id])bm[o.menu_id]=[];bm[o.menu_id].push(o)});Object.entries(bm).forEach(([mi,its])=>{const m=menus.find(x=>x.id==mi);h+=`<div class="mb-4"><div class="font-semibold text-slate-700 mb-2">\${m?m.category+' / '+m.name:'?'}</div>`;its.forEach(o=>{h+=`<div class="flex justify-between items-center px-3 py-2 bg-white rounded border border-slate-200 mb-2"><span class="text-sm">\${o.user_name}</span><button onclick="oe(\${o.id})" class="text-xs text-slate-500 hover:text-red-600">관리</button></div>`});h+=`</div>`})}
-      con.innerHTML=h||'<p class="text-sm text-slate-400">선택된 내역이 없습니다.</p>'
+      if(!isMV){
+        const bu={};
+        orders.forEach(o=>{if(!bu[o.user_name])bu[o.user_name]=[];bu[o.user_name].push(o)});
+        Object.entries(bu).forEach(([u,its])=>{
+          h+='<div class="mb-4"><div class="font-semibold text-slate-700 mb-2">'+u+'</div>';
+          its.forEach(o=>{
+            const m=menus.find(x=>x.id==o.menu_id);
+            h+='<div class="flex justify-between items-center px-3 py-2 bg-white rounded border border-slate-200 mb-2"><span class="text-sm">'+(m?m.category+' / '+m.name:'?')+'</span><button onclick="oe('+o.id+')" class="text-xs text-slate-500 hover:text-red-600">관리</button></div>';
+          });
+          h+='</div>';
+        });
+      } else {
+        const bm={};
+        orders.forEach(o=>{if(!bm[o.menu_id])bm[o.menu_id]=[];bm[o.menu_id].push(o)});
+        Object.entries(bm).forEach(([mi,its])=>{
+          const m=menus.find(x=>x.id==mi);
+          h+='<div class="mb-4"><div class="font-semibold text-slate-700 mb-2">'+(m?m.category+' / '+m.name:'?')+'</div>';
+          its.forEach(o=>{
+            h+='<div class="flex justify-between items-center px-3 py-2 bg-white rounded border border-slate-200 mb-2"><span class="text-sm">'+o.user_name+'</span><button onclick="oe('+o.id+')" class="text-xs text-slate-500 hover:text-red-600">관리</button></div>';
+          });
+          h+='</div>';
+        });
+      }
+      con.innerHTML=h||'<p class="text-sm text-slate-400">선택된 내역이 없습니다.</p>';
     }
-    function om(id,name){document.getElementById('mid').value=id;document.getElementById('mt').textContent=name;document.getElementById('un').value='';document.getElementById('up').value='';document.getElementById('om').classList.remove('hidden');document.getElementById('om').classList.add('flex')}
-    document.getElementById('cm').onclick=()=>{document.getElementById('om').classList.add('hidden');document.getElementById('om').classList.remove('flex')}
+    function om(id,name){
+      document.getElementById('mid').value=id;
+      document.getElementById('mt').textContent=name;
+      document.getElementById('un').value='';
+      document.getElementById('up').value='';
+      document.getElementById('om').classList.remove('hidden');
+      document.getElementById('om').classList.add('flex');
+    }
+    document.getElementById('cm').onclick=()=>{
+      document.getElementById('om').classList.add('hidden');
+      document.getElementById('om').classList.remove('flex');
+    }
     document.getElementById('co').onclick=async()=>{
       const mid=document.getElementById('mid').value,un=document.getElementById('un').value,up=document.getElementById('up').value;
       if(!un||!up||up.length!==4){alert('이름과 4자리 비밀번호를 입력하세요.');return}
-      const res=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({menu_id:parseInt(mid),user_name:un,user_pwd:up})})
-      if(res.ok)location.reload()
+      const res=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({menu_id:parseInt(mid),user_name:un,user_pwd:up})});
+      if(res.ok)location.reload();
     }
-    function oe(id){document.getElementById('eid').value=id;document.getElementById('ep').value='';document.getElementById('em').classList.remove('hidden');document.getElementById('em').classList.add('flex')}
-    document.getElementById('ce').onclick=()=>{document.getElementById('em').classList.add('hidden');document.getElementById('em').classList.remove('flex')}
+    function oe(id){
+      document.getElementById('eid').value=id;
+      document.getElementById('ep').value='';
+      document.getElementById('em').classList.remove('hidden');
+      document.getElementById('em').classList.add('flex');
+    }
+    document.getElementById('ce').onclick=()=>{
+      document.getElementById('em').classList.add('hidden');
+      document.getElementById('em').classList.remove('flex');
+    }
     document.getElementById('dob').onclick=async()=>{
       const id=document.getElementById('eid').value,up=document.getElementById('ep').value;
       if(!up||up.length!==4){alert('4자리 비밀번호를 입력하세요.');return}
-      const res=await fetch('/api/orders/'+id,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_pwd:up})})
-      if(res.ok)location.reload();else alert('비밀번호 불일치')
+      const res=await fetch('/api/orders/'+id,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_pwd:up})});
+      if(res.ok)location.reload();else alert('비밀번호 불일치');
     }
-    document.getElementById('tv').onclick=()=>{isMV=!isMV;document.getElementById('tv').textContent=isMV?'사용자별 보기':'메뉴별 보기';ro()}
-    rm();ro()
+    document.getElementById('tv').onclick=()=>{
+      isMV=!isMV;
+      document.getElementById('tv').textContent=isMV?'사용자별 보기':'메뉴별 보기';
+      ro();
+    }
+    rm();ro();
   </script>
   `
   return html('B2Menu', body)
@@ -138,7 +183,7 @@ app.get('/admin', async (c) => {
       <div class="space-y-3"><input type="text" id="ai" placeholder="아이디" class="i"><input type="password" id="ap" placeholder="비밀번호" class="i"><button id="alb" class="w-full b">로그인</button></div>
     </div>
     <div id="apn" class="hidden space-y-8">
-      <div class="border border-slate-200 p-4 rounded-lg bg-white">
+          <div class="border border-slate-200 p-4 rounded-lg bg-white">
         <label class="block text-sm font-medium mb-2">사이트 제목</label>
         <div class="flex gap-2"><input type="text" id="sti" class="i"><button id="stb" class="b">저장</button></div>
       </div>
@@ -158,7 +203,7 @@ app.get('/admin', async (c) => {
     }
     async function ld(){
       const st=await(await fetch('/api/setting')).json();document.getElementById('sti').value=st.site_title
-      const ms=await(await fetch('/api/menus')).json();document.getElementById('mal').innerHTML=ms.map(m=>\`<div class="flex items-center gap-2 p-2 border-b border-slate-100"><input type="number" value="\${m.order_num}" onchange="um(\${m.id},'order_num',this.value)" class="w-16 i"><input type="text" value="\${m.category}" onchange="um(\${m.id},'category',this.value)" class="flex-1 i"><input type="text" value="\${m.name}" onchange="um(\${m.id},'name',this.value)" class="flex-1 i"><button onclick="dm(\${m.id})" class="text-red-500 text-xs">삭제</button></div>\`).join('')
+      const ms=await(await fetch('/api/menus')).json();document.getElementById('mal').innerHTML=ms.map(m=>'<div class="flex items-center gap-2 p-2 border-b border-slate-100"><input type="number" value="'+m.order_num+'" onchange="um('+m.id+",'order_num',this.value)" class="w-16 i"><input type="text" value="'+m.category+'" onchange="um('+m.id+",'category',this.value)" class="flex-1 i"><input type="text" value="'+m.name+'" onchange="um('+m.id+",'name',this.value)" class="flex-1 i"><button onclick="dm('+m.id+')" class="text-red-500 text-xs">삭제</button></div>').join('')
     }
     document.getElementById('stb').onclick=async()=>{await fetch('/api/setting',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({site_title:document.getElementById('sti').value})});alert('저장')}
     document.getElementById('amb').onclick=async()=>{await fetch('/api/menus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order_num:parseInt(document.getElementById('no').value),category:document.getElementById('nc').value,name:document.getElementById('nn').value})});location.reload()}
@@ -172,4 +217,3 @@ app.get('/admin', async (c) => {
 export const onRequest = async (context) => {
   return app.fetch(context.request, context.env, context.executionContext)
 }
-
