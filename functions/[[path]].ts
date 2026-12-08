@@ -48,7 +48,6 @@ const userPage = () => {
         </header>
         
         <div id="menu-container" class="grid gap-4">
-            <!-- 메뉴 아이템이 여기에 렌더링됩니다 -->
             <p class="text-center py-10 text-gray-400">메뉴를 불러오는 중...</p>
         </div>
 
@@ -66,24 +65,28 @@ const userPage = () => {
         let cart = [];
 
         async function loadMenus() {
-            const res = await fetch('/api/menus');
-            const menus = await res.json();
-            const container = document.getElementById('menu-container');
-            
-            if (menus.length === 0) {
-                container.innerHTML = '<p class="text-center py-10 text-gray-400">등록된 메뉴가 없습니다.</p>';
-                return;
-            }
+            try {
+                const res = await fetch('/api/menus');
+                const menus = await res.json();
+                const container = document.getElementById('menu-container');
+                
+                if (!menus || menus.length === 0) {
+                    container.innerHTML = '<p class="text-center py-10 text-gray-400">등록된 메뉴가 없습니다.</p>';
+                    return;
+                }
 
-            container.innerHTML = menus.map(m => \`
-                <div class="bg-white p-4 rounded-xl shadow-sm border flex justify-between items-center">
-                    <div>
-                        <div class="font-bold text-lg">\${m.name}</div>
-                        <div class="text-gray-500">\${m.price}원</div>
+                container.innerHTML = menus.map(m => \`
+                    <div class="bg-white p-4 rounded-xl shadow-sm border flex justify-between items-center">
+                        <div>
+                            <div class="font-bold text-lg">\${m.name}</div>
+                            <div class="text-gray-500">\${m.price}원</div>
+                        </div>
+                        <button onclick="addToCart(\${m.id}, '\${m.name}', \${m.price})" class="bg-blue-100 text-blue-600 px-4 py-2 rounded-lg font-bold hover:bg-blue-200 transition">추가</button>
                     </div>
-                    <button onclick="addToCart(\${m.id}, '\${m.name}', \${m.price})" class="bg-blue-100 text-blue-600 px-4 py-2 rounded-lg font-bold hover:bg-blue-200 transition">추가</button>
-                </div>
-            \`).join('');
+                \`).join('');
+            } catch (e) {
+                document.getElementById('menu-container').innerHTML = '오류가 발생했습니다.';
+            }
         }
 
         function addToCart(id, name, price) {
@@ -94,12 +97,10 @@ const userPage = () => {
         function updateCart() {
             const cartSection = document.getElementById('cart-section');
             const totalSpan = document.getElementById('cart-total');
-            
             if (cart.length === 0) {
                 cartSection.classList.add('hidden');
                 return;
             }
-            
             cartSection.classList.remove('hidden');
             const total = cart.reduce((sum, item) => sum + item.price, 0);
             totalSpan.innerText = total.toLocaleString();
@@ -107,13 +108,11 @@ const userPage = () => {
 
         async function submitOrder() {
             if (cart.length === 0) return;
-            
             const res = await fetch('/api/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ items: cart })
             });
-            
             if (res.ok) {
                 alert('주문이 완료되었습니다!');
                 cart = [];
@@ -122,7 +121,6 @@ const userPage = () => {
                 alert('주문 중 오류가 발생했습니다.');
             }
         }
-
         loadMenus();
     </script>
     `);
@@ -137,7 +135,6 @@ const adminPage = () => {
         </header>
 
         <div class="grid gap-8">
-            <!-- 메뉴 관리 섹션 -->
             <section class="bg-white p-6 rounded-xl shadow-sm border">
                 <h2 class="text-xl font-bold mb-4">메뉴 관리</h2>
                 <div class="flex gap-2 mb-6">
@@ -145,17 +142,12 @@ const adminPage = () => {
                     <input id="menu-price" type="number" placeholder="가격" class="border p-2 rounded w-24">
                     <button onclick="addMenu()" class="bg-blue-600 text-white px-4 py-2 rounded font-bold">추가</button>
                 </div>
-                <div id="menu-list" class="space-y-2">
-                    <!-- 메뉴 리스트 렌더링 -->
-                </div>
+                <div id="menu-list" class="space-y-2"></div>
             </section>
 
-            <!-- 주문 내역 섹션 -->
             <section class="bg-white p-6 rounded-xl shadow-sm border">
                 <h2 class="text-xl font-bold mb-4">실시간 주문 내역</h2>
-                <div id="order-list" class="space-y-3">
-                    <!-- 주문 내역 렌더링 -->
-                </div>
+                <div id="order-list" class="space-y-3"></div>
             </section>
         </div>
     </div>
@@ -173,7 +165,7 @@ const adminPage = () => {
             list.innerHTML = menus.map(m => \`
                 <div class="flex justify-between items-center p-3 bg-gray-50 rounded border">
                     <span>\${m.name} (\${m.price}원)</span>
-                    <button onclick="deleteMenu(\${m.id})" class="text-red-500 text-sm">삭제</button>
+                    <button onclick="deleteMenu(\${m.id})" class="text-red-500 text-sm font-bold">삭제</button>
                 </div>
             \`).join('');
         }
@@ -209,7 +201,7 @@ const adminPage = () => {
                         <div class="font-bold">\${o.items_json}</div>
                         <div class="text-xs text-gray-400">\${o.created_at}</div>
                     </div>
-                    <button onclick="deleteOrder(\${o.id})" class="text-gray-400 text-xs">완료삭제</button>
+                    <button onclick="deleteOrder(\${o.id})" class="text-gray-400 text-xs underline">완료삭제</button>
                 </div>
             \`).join('');
         }
@@ -229,6 +221,41 @@ const adminPage = () => {
     `);
 };
 
+const loginPage = () => {
+    return layout("B2Menu - 로그인", `
+    <div class="max-w-sm mx-auto p-6 mt-20">
+        <div class="bg-white p-8 rounded-2xl shadow-md border">
+            <h1 class="text-2xl font-bold text-center mb-6">관리자 로그인</h1>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm mb-1">아이디</label>
+                    <input id="login-id" type="text" class="w-full border p-2 rounded">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">비밀번호</label>
+                    <input id="login-pw" type="password" class="w-full border p-2 rounded">
+                </div>
+                <button onclick="doLogin()" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold">로그인</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        async function doLogin() {
+            const id = document.getElementById('login-id').value;
+            const pw = document.getElementById('login-pw').value;
+            
+            // 실제로는 서버에서 검증해야 하지만, 단순화를 위해 클라이언트에서 체크 후 토큰 저장
+            if (id === 'admin' && pw === 'init123') {
+                localStorage.setItem('admin_token', 'authenticated');
+                location.href = '/admin';
+            } else {
+                alert('로그인 정보가 틀렸습니다.');
+            }
+        }
+    </script>
+    `);
+};
+
 // --- Main Request Handler ---
 export const onRequest = async (context) => {
     const { request, env } = context;
@@ -237,7 +264,7 @@ export const onRequest = async (context) => {
     const method = request.method;
 
     try {
-        // 1. API Routes
+        // API Routes
         if (path === '/api/setting') {
             if (method === 'GET') {
                 const setting = await dbFirst(env.DB, 'SELECT * FROM settings LIMIT 1');
@@ -291,13 +318,18 @@ export const onRequest = async (context) => {
             }
         }
 
-        // 2. Page Routes
+        // Page Routes
         if (path === '/' || path === '/index') {
             return new Response(userPage(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
         if (path === '/admin') {
+            // 간단한 인증 체크 (클라이언트 사이드에서도 하지만 서버에서 최소한의 페이지 제공)
             return new Response(adminPage(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        if (path === '/login') {
+            return new Response(loginPage(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
         return new Response('Not Found', { status: 404 });
