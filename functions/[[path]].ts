@@ -321,13 +321,16 @@ const adminPage = () => {
             \`).join('');
         }
 
-        async function addMenu() {
+               async function addMenu() {
             const sort_order = document.getElementById('m-order').value;
             const category = document.getElementById('m-cat').value;
             const name = document.getElementById('m-name').value;
-            const price = document.getElementById('m-price').value;
+            const priceValue = document.getElementById('m-price').value;
             
             if (!name) return alert('메뉴명은 필수 입력 항목입니다.');
+
+            // 가격이 빈 문자열이면 null, 아니면 숫자로 변환
+            const finalPrice = priceValue === '' ? null : parseInt(priceValue);
 
             try {
                 const res = await fetch('/api/menus', {
@@ -337,18 +340,24 @@ const adminPage = () => {
                         sort_order: sort_order || 0, 
                         category: category || '일반', 
                         name: name, 
-                        price: price === '' ? null : price 
+                        price: finalPrice 
                     })
                 });
+
                 if(res.ok) {
                     document.getElementById('m-order').value = '';
                     document.getElementById('m-cat').value = '';
                     document.getElementById('m-name').value = '';
                     document.getElementById('m-price').value = '';
                     loadMenus();
+                    alert('메뉴가 추가되었습니다.');
+                } else {
+                    const errData = await res.text();
+                    alert('서버 오류: ' + errData);
                 }
             } catch (e) {
-                alert('메뉴 추가 중 오류가 발생했습니다.');
+                console.error(e);
+                alert('네트워크 오류가 발생했습니다.');
             }
         }
 
@@ -460,17 +469,31 @@ export const onRequest = async (context) => {
         }
 
         // 메뉴 관리 API
-        if (path === '/api/menus') {
+                if (path === '/api/menus') {
             if (method === 'GET') {
                 const menus = await dbAll(env.DB, 'SELECT * FROM menus ORDER BY sort_order ASC, id ASC');
                 return new Response(JSON.stringify(menus), { headers: { 'Content-Type': 'application/json' } });
             }
             if (method === 'POST') {
-                const { sort_order, category, name, price } = await request.json();
-                // 가격이 null이거나 빈 문자열이면 DB에 null로 저장 (옵션 처리)
-                const finalPrice = (price === '' || price === null || price === undefined) ? null : price;
-                await dbRun(env.DB, 'INSERT INTO menus (sort_order, category, name, price) VALUES (?, ?, ?, ?)', [sort_order || 0, category || '일반', name, finalPrice]);
-                return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+                try {
+                    const body = await request.json();
+                    const { sort_order, category, name, price } = body;
+                    
+                    if (!name) {
+                        return new Response('메뉴명은 필수입니다.', { status: 400 });
+                    }
+
+                    // 가격이 undefined, null, 또는 빈 문자열인 경우 모두 null로 통일
+                    const finalPrice = (price === undefined || price === null || price === '') ? null : price;
+                    
+                    await dbRun(env.DB, 'INSERT INTO menus (sort_order, category, name, price) VALUES (?, ?, ?, ?)', 
+                        [sort_order || 0, category || '일반', name, finalPrice]
+                    );
+                    
+                    return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+                } catch (e: any) {
+                    return new Response(`Bad Request: ${e.message}`, { status: 400 });
+                }
             }
         }
 
