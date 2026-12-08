@@ -11,8 +11,7 @@ async function dbAll(db: D1Database, sql: string, params: any[] = []) {
 }
 
 async function dbFirst(db: D1Database, sql: string, params: any[] = []) {
-  const result = await db.prepare(sql).bind(...params).first();
-  return result;
+  return await db.prepare(sql).bind(...params).first();
 }
 
 async function dbRun(db: D1Database, sql: string, params: any[] = []) {
@@ -29,160 +28,337 @@ const layout = (title: string, content: string) => `
     <title>${title}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap');
-        body { font-family: 'Noto Sans KR', sans-serif; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background-color: #f6f8fa; color: #1f2328; }
+        .gh-border { border: 1px solid #d0d7de; }
+        .gh-card { background: white; border: 1px solid #d0d7de; border-radius: 6px; }
+        .gh-btn-primary { background-color: #2da44e; color: white; transition: 0.2s; }
+        .gh-btn-primary:hover { background-color: #2c974b; }
+        .gh-btn-secondary { background-color: #f6f8fa; border: 1px solid #d0d7de; color: #24292f; transition: 0.2s; }
+        .gh-btn-secondary:hover { background-color: #f3f4f6; border-color: #bcbcbc; }
+        .modal-bg { background-color: rgba(0,0,0,0.5); }
     </style>
 </head>
-<body class="bg-gray-50 text-gray-900">
+<body>
     ${content}
 </body>
 </html>
 `;
 
-const userPage = () => {
-    return layout("B2Menu - 주문하기", `
-    <div class="max-w-md mx-auto p-4">
-        <header class="text-center py-8">
-            <h1 class="text-3xl font-bold text-blue-600">🥤 B2Menu</h1>
+const userPage = (siteTitle: string) => {
+    return layout(siteTitle || "B2Menu", `
+    <div class="max-w-3xl mx-auto p-4 sm:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-3xl font-bold mb-2">${siteTitle || "B2Menu"}</h1>
             <p class="text-gray-500">원하시는 음료를 선택해주세요</p>
         </header>
         
-        <div id="menu-container" class="grid gap-4">
-            <p class="text-center py-10 text-gray-400">메뉴를 불러오는 중...</p>
+        <!-- 메뉴 선택 구역 -->
+        <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-12">
+            <p class="text-center col-span-full py-10 text-gray-400">메뉴를 불러오는 중...</p>
         </div>
 
-        <div id="cart-section" class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t hidden">
-            <div class="max-w-md mx-auto flex justify-between items-center">
-                <div class="text-lg font-bold">
-                    합계: <span id="cart-total">0</span>원
+        <!-- 주문 내역 구역 -->
+        <div class="gh-card overflow-hidden">
+            <div class="p-4 border-b gh-border flex justify-between items-center bg-gray-50">
+                <h2 class="font-semibold">📦 주문 현황</h2>
+                <button onclick="toggleViewMode()" id="view-toggle-btn" class="gh-btn-secondary px-3 py-1 text-xs font-medium rounded-md">
+                    보기 변경: 사용자별
+                </button>
+            </div>
+            <div id="order-container" class="p-4 space-y-2">
+                <!-- 주문 내역이 렌더링됨 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 주문 팝업 -->
+    <div id="order-modal" class="fixed inset-0 modal-bg hidden flex items-center justify-center p-4 z-50">
+        <div class="gh-card max-w-sm w-full p-6 shadow-2xl">
+            <h3 id="modal-menu-name" class="text-xl font-bold mb-4">메뉴 선택</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">이름</label>
+                    <input id="user-name" type="text" class="w-full border gh-border p-2 rounded-md focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
-                <button onclick="submitOrder()" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold">주문하기</button>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">비밀번호 (4자리)</label>
+                    <input id="user-pw" type="password" maxlength="4" class="w-full border gh-border p-2 rounded-md focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <p class="text-xs text-gray-400 italic text-center">비밀번호를 통해 선택한 메뉴 수정/삭제가 가능합니다.</p>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="closeModal()" class="flex-1 gh-btn-secondary py-2 rounded-md">취소</button>
+                    <button onclick="confirmOrder()" class="flex-1 gh-btn-primary py-2 rounded-md font-bold">주문하기</button>
+                </div>
             </div>
         </div>
     </div>
 
     <script>
-        let cart = [];
+        let currentMenuId = null;
+        let viewMode = 'user'; // 'user' or 'menu'
 
         async function loadMenus() {
-            try {
-                const res = await fetch('/api/menus');
-                const menus = await res.json();
-                const container = document.getElementById('menu-container');
-                
-                if (!menus || menus.length === 0) {
-                    container.innerHTML = '<p class="text-center py-10 text-gray-400">등록된 메뉴가 없습니다.</p>';
-                    return;
-                }
-
-                container.innerHTML = menus.map(m => \`
-                    <div class="bg-white p-4 rounded-xl shadow-sm border flex justify-between items-center">
-                        <div>
-                            <div class="font-bold text-lg">\${m.name}</div>
-                            <div class="text-gray-500">\${m.price}원</div>
-                        </div>
-                        <button onclick="addToCart(\${m.id}, '\${m.name}', \${m.price})" class="bg-blue-100 text-blue-600 px-4 py-2 rounded-lg font-bold hover:bg-blue-200 transition">추가</button>
-                    </div>
-                \`).join('');
-            } catch (e) {
-                document.getElementById('menu-container').innerHTML = '오류가 발생했습니다.';
-            }
+            const res = await fetch('/api/menus');
+            const menus = await res.json();
+            const grid = document.getElementById('menu-grid');
+            grid.innerHTML = menus.map(m => \`
+                <button onclick="openOrderModal(\${m.id}, '\${m.name}')" class="gh-card p-4 text-left hover:border-blue-500 transition-all group">
+                    <span class="text-xs font-medium text-gray-400 block mb-1">\${m.category || '일반'}</span>
+                    <span class="font-semibold text-lg group-hover:text-blue-600">\${m.name}</span>
+                    <span class="text-gray-500 text-sm ml-2">\${m.price}원</span>
+                </button>
+            \`).join('');
         }
 
-        function addToCart(id, name, price) {
-            cart.push({id, name, price});
-            updateCart();
-        }
-
-        function updateCart() {
-            const cartSection = document.getElementById('cart-section');
-            const totalSpan = document.getElementById('cart-total');
-            if (cart.length === 0) {
-                cartSection.classList.add('hidden');
+        async function loadOrders() {
+            const res = await fetch('/api/orders');
+            const orders = await res.json();
+            const container = document.getElementById('order-container');
+            
+            if (orders.length === 0) {
+                container.innerHTML = '<p class="text-center py-6 text-gray-400 text-sm">현재 주문 내역이 없습니다.</p>';
                 return;
             }
-            cartSection.classList.remove('hidden');
-            const total = cart.reduce((sum, item) => sum + item.price, 0);
-            totalSpan.innerText = total.toLocaleString();
+
+            if (viewMode === 'user') {
+                // 사용자별 그룹화
+                const grouped = {};
+                orders.forEach(o => {
+                    const user = o.user_name;
+                    if(!grouped[user]) grouped[user] = [];
+                    grouped[user].push(o);
+                });
+                container.innerHTML = Object.entries(grouped).map(([user, items]) => \`
+                    <div class="flex justify-between items-center p-3 gh-border rounded-md bg-white">
+                        <span class="font-bold">\${user}</span>
+                        <span class="text-sm text-gray-600">\${items.map(i => i.menu_name).join(', ')}</span>
+                    </div>
+                \`).join('');
+            } else {
+                // 메뉴별 그룹화
+                const grouped = {};
+                orders.forEach(o => {
+                    const menu = o.menu_name;
+                    if(!grouped[menu]) grouped[menu] = [];
+                    grouped[menu].push(o.user_name);
+                });
+                container.innerHTML = Object.entries(grouped).map(([menu, users]) => \`
+                    <div class="flex justify-between items-center p-3 gh-border rounded-md bg-white">
+                        <span class="font-bold">\${menu}</span>
+                        <span class="text-sm text-gray-600">\${users.join(', ')}</span>
+                    </div>
+                \`).join('');
+            }
         }
 
-        async function submitOrder() {
-            if (cart.length === 0) return;
+        function openOrderModal(id, name) {
+            currentMenuId = id;
+            document.getElementById('modal-menu-name').innerText = name;
+            document.getElementById('order-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('order-modal').classList.add('hidden');
+            document.getElementById('user-name').value = '';
+            document.getElementById('user-pw').value = '';
+        }
+
+        async function confirmOrder() {
+            const user_name = document.getElementById('user-name').value;
+            const user_pw = document.getElementById('user-pw').value;
+            if (!user_name || user_pw.length !== 4) return alert('이름과 4자리 비밀번호를 정확히 입력해주세요.');
+
             const res = await fetch('/api/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: cart })
+                body: JSON.stringify({ menu_id: currentMenuId, user_name, user_pw })
             });
             if (res.ok) {
                 alert('주문이 완료되었습니다!');
-                cart = [];
-                updateCart();
-            } else {
-                alert('주문 중 오류가 발생했습니다.');
+                closeModal();
+                loadOrders();
             }
         }
+
+        function toggleViewMode() {
+            viewMode = viewMode === 'user' ? 'menu' : 'user';
+            document.getElementById('view-toggle-btn').innerText = '보기 변경: ' + (viewMode === 'user' ? '사용자별' : '메뉴별');
+            loadOrders();
+        }
+
         loadMenus();
+        loadOrders();
     </script>
     `);
 };
 
 const adminPage = () => {
     return layout("B2Menu - 관리자", `
-    <div class="max-w-4xl mx-auto p-6">
+    <div class="max-w-5xl mx-auto p-6">
         <header class="flex justify-between items-center mb-8">
-            <h1 class="text-2xl font-bold">⚙️ 관리자 설정</h1>
-            <button onclick="logout()" class="text-gray-500 underline">로그아웃</button>
+            <h1 class="text-2xl font-bold">⚙️ 관리자 제어판</h1>
+            <button onclick="logout()" class="gh-btn-secondary px-4 py-2 rounded-md text-sm">로그아웃</button>
         </header>
 
         <div class="grid gap-8">
-            <section class="bg-white p-6 rounded-xl shadow-sm border">
-                <h2 class="text-xl font-bold mb-4">메뉴 관리</h2>
-                <div class="flex gap-2 mb-6">
-                    <input id="menu-name" type="text" placeholder="메뉴명" class="border p-2 rounded flex-1">
-                    <input id="menu-price" type="number" placeholder="가격" class="border p-2 rounded w-24">
-                    <button onclick="addMenu()" class="bg-blue-600 text-white px-4 py-2 rounded font-bold">추가</button>
+            <!-- 사이트 설정 -->
+            <section class="gh-card p-6">
+                <h2 class="text-lg font-bold mb-4">사이트 기본 설정</h2>
+                <div class="flex gap-2">
+                    <input id="site-title" type="text" placeholder="사이트 제목 입력" class="flex-1 border gh-border p-2 rounded-md">
+                    <button onclick="saveSiteTitle()" class="gh-btn-primary px-4 py-2 rounded-md font-bold">저장</button>
                 </div>
-                <div id="menu-list" class="space-y-2"></div>
             </section>
 
-            <section class="bg-white p-6 rounded-xl shadow-sm border">
-                <h2 class="text-xl font-bold mb-4">실시간 주문 내역</h2>
-                <div id="order-list" class="space-y-3"></div>
+            <!-- 메뉴 관리 -->
+            <section class="gh-card p-6">
+                <h2 class="text-lg font-bold mb-4">메뉴 구성 및 순서 관리</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-6">
+                    <input id="m-order" type="number" placeholder="순서(숫자)" class="border gh-border p-2 rounded-md w-20">
+                    <input id="m-cat" type="text" placeholder="분류 (예: 커피)" class="border gh-border p-2 rounded-md">
+                    <input id="m-name" type="text" placeholder="메뉴명" class="border gh-border p-2 rounded-md">
+                    <input id="m-price" type="number" placeholder="가격" class="border gh-border p-2 rounded-md">
+                    <button onclick="addMenu()" class="sm:col-span-4 gh-btn-primary py-2 rounded-md font-bold">메뉴 추가</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-gray-50 border-b gh-border">
+                            <tr>
+                                <th class="p-3">순서</th>
+                                <th class="p-3">분류</th>
+                                <th class="p-3">메뉴명</th>
+                                <th class="p-3">가격</th>
+                                <th class="p-3 text-right">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="menu-list-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 주문 편집 -->
+            <section class="gh-card p-6">
+                <h2 class="text-lg font-bold mb-4">사용자 주문 편집</h2>
+                <div id="order-list-admin" class="space-y-2"></div>
             </section>
         </div>
     </div>
 
     <script>
         async function loadAdminData() {
+            await loadSiteTitle();
             await loadMenus();
             await loadOrders();
+        }
+
+        async function loadSiteTitle() {
+            const res = await fetch('/api/setting');
+            const data = await res.json();
+            const setting = JSON.parse(data?.value || '{}');
+            document.getElementById('site-title').value = setting.title || '';
+        }
+
+        async function saveSiteTitle() {
+            const title = document.getElementById('site-title').value;
+            await fetch('/api/setting', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title })
+            });
+            alert('제목이 저장되었습니다.');
+            location.reload();
         }
 
         async function loadMenus() {
             const res = await fetch('/api/menus');
             const menus = await res.json();
-            const list = document.getElementById('menu-list');
-            list.innerHTML = menus.map(m => \`
-                <div class="flex justify-between items-center p-3 bg-gray-50 rounded border">
-                    <span>\${m.name} (\${m.price}원)</span>
-                    <button onclick="deleteMenu(\${m.id})" class="text-red-500 text-sm font-bold">삭제</button>
-                </div>
+            const table = document.getElementById('menu-list-table');
+            table.innerHTML = menus.map(m => \`
+                <tr class="border-b gh-border hover:bg-gray-50">
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'sort_order', this.value)" type="number" value="\${m.sort_order}" class="w-12 border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'category', this.value)" type="text" value="\${m.category}" class="border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'name', this.value)" type="text" value="\${m.name}" class="border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'price', this.value)" type="number" value="\${m.price}" class="border p-1 rounded"></td>
+                    <td class="p-3 text-right"><button onclick="deleteMenu(\${m.id})" class="text-red-500 hover:underline">삭제</button></td>
+                </tr>
             \`).join('');
         }
 
         async function addMenu() {
-            const name = document.getElementById('menu-name').value;
-            const price = parseInt(document.getElementById('menu-price').value);
-            if (!name || isNaN(price)) return alert('정확히 입력해주세요');
+            const sort_order = document.getElementById('m-order').value;
+            const category = document.getElementById('m-cat').value;
+            const name = document.getElementById('m-name').value;
+            const price = document.getElementById('m-price').value;
+            if (!name || !price) return
+            // ... (앞부분 layout, userPage, adminPage의 상단 HTML 부분은 이전 답변과 동일합니다)
+
+/* [adminPage의 <script> 부분부터 이어집니다] */
+    <script>
+        async function loadAdminData() {
+            await loadSiteTitle();
+            await loadMenus();
+            await loadOrders();
+        }
+
+        async function loadSiteTitle() {
+            const res = await fetch('/api/setting');
+            const data = await res.json();
+            const setting = JSON.parse(data?.value || '{}');
+            document.getElementById('site-title').value = setting.title || '';
+        }
+
+        async function saveSiteTitle() {
+            const title = document.getElementById('site-title').value;
+            await fetch('/api/setting', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title })
+            });
+            alert('제목이 저장되었습니다.');
+            location.reload();
+        }
+
+        async function loadMenus() {
+            const res = await fetch('/api/menus');
+            const menus = await res.json();
+            const table = document.getElementById('menu-list-table');
+            table.innerHTML = menus.map(m => \`
+                <tr class="border-b gh-border hover:bg-gray-50">
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'sort_order', this.value)" type="number" value="\${m.sort_order || 0}" class="w-12 border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'category', this.value)" type="text" value="\${m.category || ''}" class="border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'name', this.value)" type="text" value="\${m.name}" class="border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'price', this.value)" type="number" value="\${m.price}" class="border p-1 rounded"></td>
+                    <td class="p-3 text-right"><button onclick="deleteMenu(\${m.id})" class="text-red-500 hover:underline">삭제</button></td>
+                </tr>
+            \`).join('');
+        }
+
+        async function addMenu() {
+            const sort_order = document.getElementById('m-order').value;
+            const category = document.getElementById('m-cat').value;
+            const name = document.getElementById('m-name').value;
+            const price = document.getElementById('m-price').value;
+            if (!name || !price) return alert('메뉴명과 가격을 입력해주세요.');
 
             await fetch('/api/menus', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, price })
+                body: JSON.stringify({ sort_order, category, name, price })
             });
-            document.getElementById('menu-name').value = '';
-            document.getElementById('menu-price').value = '';
+            document.getElementById('m-order').value = '';
+            document.getElementById('m-cat').value = '';
+            document.getElementById('m-name').value = '';
+            document.getElementById('m-price').value = '';
             loadMenus();
+        }
+
+        async function updateMenu(id, field, value) {
+            await fetch(\`/api/menus/\${id}\`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ [field]: value })
+            });
         }
 
         async function deleteMenu(id) {
@@ -194,19 +370,20 @@ const adminPage = () => {
         async function loadOrders() {
             const res = await fetch('/api/orders');
             const orders = await res.json();
-            const list = document.getElementById('order-list');
+            const list = document.getElementById('order-list-admin');
             list.innerHTML = orders.map(o => \`
-                <div class="p-3 border-b last:border-0 flex justify-between items-center">
+                <div class="flex justify-between items-center p-3 gh-border rounded-md bg-white">
                     <div>
-                        <div class="font-bold">\${o.items_json}</div>
-                        <div class="text-xs text-gray-400">\${o.created_at}</div>
+                        <span class="font-bold">\${o.user_name}</span> 
+                        <span class="text-gray-500 ml-2">\${o.menu_name}</span>
                     </div>
-                    <button onclick="deleteOrder(\${o.id})" class="text-gray-400 text-xs underline">완료삭제</button>
+                    <button onclick="deleteOrder(\${o.id})" class="text-red-500 text-xs underline">삭제</button>
                 </div>
             \`).join('');
         }
 
         async function deleteOrder(id) {
+            if (!confirm('주문 내역을 삭제하시겠습니까?')) return;
             await fetch(\`/api/orders/\${id}\`, { method: 'DELETE' });
             loadOrders();
         }
@@ -224,32 +401,30 @@ const adminPage = () => {
 const loginPage = () => {
     return layout("B2Menu - 로그인", `
     <div class="max-w-sm mx-auto p-6 mt-20">
-        <div class="bg-white p-8 rounded-2xl shadow-md border">
+        <div class="gh-card p-8 shadow-md">
             <h1 class="text-2xl font-bold text-center mb-6">관리자 로그인</h1>
             <div class="space-y-4">
                 <div>
-                    <label class="block text-sm mb-1">아이디</label>
-                    <input id="login-id" type="text" class="w-full border p-2 rounded">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">아이디</label>
+                    <input id="login-id" type="text" class="w-full border gh-border p-2 rounded-md outline-none focus:ring-2 focus:ring-blue-500">
                 </div>
                 <div>
-                    <label class="block text-sm mb-1">비밀번호</label>
-                    <input id="login-pw" type="password" class="w-full border p-2 rounded">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">비밀번호</label>
+                    <input id="login-pw" type="password" class="w-full border gh-border p-2 rounded-md outline-none focus:ring-2 focus:ring-blue-500">
                 </div>
-                <button onclick="doLogin()" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold">로그인</button>
+                <button onclick="doLogin()" class="w-full gh-btn-primary py-2 rounded-md font-bold">로그인</button>
             </div>
         </div>
     </div>
     <script>
-        async function doLogin() {
+        function doLogin() {
             const id = document.getElementById('login-id').value;
             const pw = document.getElementById('login-pw').value;
-            
-            // 실제로는 서버에서 검증해야 하지만, 단순화를 위해 클라이언트에서 체크 후 토큰 저장
-            if (id === 'admin' && pw === 'init123') {
+            if (id === 'admin' && pw === 'admin123') {
                 localStorage.setItem('admin_token', 'authenticated');
                 location.href = '/admin';
             } else {
-                alert('로그인 정보가 틀렸습니다.');
+                alert('아이디 또는 비밀번호가 틀렸습니다.');
             }
         }
     </script>
@@ -264,7 +439,7 @@ export const onRequest = async (context) => {
     const method = request.method;
 
     try {
-        // API Routes
+        // 1. API Routes
         if (path === '/api/setting') {
             if (method === 'GET') {
                 const setting = await dbFirst(env.DB, 'SELECT * FROM settings LIMIT 1');
@@ -279,18 +454,25 @@ export const onRequest = async (context) => {
 
         if (path === '/api/menus') {
             if (method === 'GET') {
-                const menus = await dbAll(env.DB, 'SELECT * FROM menus ORDER BY id ASC');
+                const menus = await dbAll(env.DB, 'SELECT * FROM menus ORDER BY sort_order ASC, id ASC');
                 return new Response(JSON.stringify(menus), { headers: { 'Content-Type': 'application/json' } });
             }
             if (method === 'POST') {
-                const { name, price } = await request.json();
-                await dbRun(env.DB, 'INSERT INTO menus (name, price) VALUES (?, ?)', [name, price]);
+                const { sort_order, category, name, price } = await request.json();
+                await dbRun(env.DB, 'INSERT INTO menus (sort_order, category, name, price) VALUES (?, ?, ?, ?)', [sort_order || 0, category || '일반', name, price]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
             }
         }
 
         if (path.startsWith('/api/menus/')) {
             const id = path.split('/')[3];
+            if (method === 'PUT') {
+                const updateData = await request.json();
+                const field = Object.keys(updateData)[0];
+                const value = updateData[field];
+                await dbRun(env.DB, `UPDATE menus SET ${field} = ? WHERE id = ?`, [value, id]);
+                return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
+            }
             if (method === 'DELETE') {
                 await dbRun(env.DB, 'DELETE FROM menus WHERE id = ?', [id]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
@@ -299,13 +481,12 @@ export const onRequest = async (context) => {
 
         if (path === '/api/orders') {
             if (method === 'GET') {
-                const orders = await dbAll(env.DB, 'SELECT * FROM orders ORDER BY id DESC');
+                const orders = await dbAll(env.DB, 'SELECT orders.*, menus.name as menu_name FROM orders JOIN menus ON orders.menu_id = menus.id ORDER BY orders.id DESC');
                 return new Response(JSON.stringify(orders), { headers: { 'Content-Type': 'application/json' } });
             }
             if (method === 'POST') {
-                const { items } = await request.json();
-                const itemsJson = JSON.stringify(items);
-                await dbRun(env.DB, 'INSERT INTO orders (items_json) VALUES (?)', [itemsJson]);
+                const { menu_id, user_name, user_pw } = await request.json();
+                await dbRun(env.DB, 'INSERT INTO orders (menu_id, user_name, user_pw) VALUES (?, ?, ?)', [menu_id, user_name, user_pw]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
             }
         }
@@ -318,13 +499,14 @@ export const onRequest = async (context) => {
             }
         }
 
-        // Page Routes
+        // 2. Page Routes
         if (path === '/' || path === '/index') {
-            return new Response(userPage(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+            const setting = await dbFirst(env.DB, 'SELECT * FROM settings LIMIT 1');
+            const siteTitle = setting ? JSON.parse(setting.value).title : "B2Menu";
+            return new Response(userPage(siteTitle), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
         if (path === '/admin') {
-            // 간단한 인증 체크 (클라이언트 사이드에서도 하지만 서버에서 최소한의 페이지 제공)
             return new Response(adminPage(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
