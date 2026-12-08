@@ -128,7 +128,7 @@ const userPage = (siteTitle: string) => {
                 <button onclick="openOrderModal(\${m.id}, '\${m.name}')" class="gh-card p-4 text-left hover:border-blue-500 transition-all group">
                     <span class="text-xs font-medium text-gray-400 block mb-1">\${m.category || '일반'}/\${m.name}</span>
                     <span class="font-semibold text-lg group-hover:text-blue-600">\${m.name}</span>
-                    <span class="text-gray-500 text-sm ml-2">\${m.price}원</span>
+                    \${m.price ? \`<span class="text-gray-500 text-sm ml-2">\${m.price}원</span>\` : ''}
                 </button>
             \`).join('');
         }
@@ -235,7 +235,10 @@ const adminPage = () => {
     <div class="max-w-5xl mx-auto p-6">
         <header class="flex justify-between items-center mb-8">
             <h1 class="text-2xl font-bold">⚙️ 관리자 제어판</h1>
-            <button onclick="logout()" class="gh-btn-secondary px-4 py-2 rounded-md text-sm">로그아웃</button>
+            <div class="flex gap-2">
+                <button onclick="goHome()" class="gh-btn-secondary px-4 py-2 rounded-md text-sm font-medium">🏠 홈으로 돌아가기</button>
+                <button onclick="logout()" class="gh-btn-secondary px-4 py-2 rounded-md text-sm">로그아웃</button>
+            </div>
         </header>
 
         <div class="grid gap-8">
@@ -255,7 +258,7 @@ const adminPage = () => {
                     <input id="m-order" type="number" placeholder="순서" class="border gh-border p-2 rounded-md w-20">
                     <input id="m-cat" type="text" placeholder="분류 (예: 커피)" class="border gh-border p-2 rounded-md">
                     <input id="m-name" type="text" placeholder="메뉴명" class="border gh-border p-2 rounded-md">
-                    <input id="m-price" type="number" placeholder="가격" class="border gh-border p-2 rounded-md">
+                    <input id="m-price" type="number" placeholder="가격 (옵션)" class="border gh-border p-2 rounded-md">
                     <button onclick="addMenu()" class="sm:col-span-4 gh-btn-primary py-2 rounded-md font-bold">메뉴 추가</button>
                 </div>
                 <div class="overflow-x-auto">
@@ -312,7 +315,7 @@ const adminPage = () => {
                     <td class="p-3"><input onchange="updateMenu(\${m.id}, 'sort_order', this.value)" type="number" value="\${m.sort_order || 0}" class="w-12 border p-1 rounded"></td>
                     <td class="p-3"><input onchange="updateMenu(\${m.id}, 'category', this.value)" type="text" value="\${m.category || ''}" class="border p-1 rounded"></td>
                     <td class="p-3"><input onchange="updateMenu(\${m.id}, 'name', this.value)" type="text" value="\${m.name}" class="border p-1 rounded"></td>
-                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'price', this.value)" type="number" value="\${m.price}" class="border p-1 rounded"></td>
+                    <td class="p-3"><input onchange="updateMenu(\${m.id}, 'price', this.value)" type="number" placeholder="없음" value="\${m.price || ''}" class="border p-1 rounded"></td>
                     <td class="p-3 text-right"><button onclick="deleteMenu(\${m.id})" class="text-red-500 hover:underline">삭제</button></td>
                 </tr>
             \`).join('');
@@ -323,12 +326,12 @@ const adminPage = () => {
             const category = document.getElementById('m-cat').value;
             const name = document.getElementById('m-name').value;
             const price = document.getElementById('m-price').value;
-            if (!name || !price) return alert('메뉴명과 가격을 입력해주세요.');
+            if (!name) return alert('메뉴명은 필수 입력 항목입니다.');
 
             await fetch('/api/menus', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sort_order, category, name, price })
+                body: JSON.stringify({ sort_order, category, name, price: price || null })
             });
             document.getElementById('m-order').value = '';
             document.getElementById('m-cat').value = '';
@@ -338,10 +341,12 @@ const adminPage = () => {
         }
 
         async function updateMenu(id, field, value) {
+            // 가격의 경우 빈 값일 때 null로 처리하여 '가격 없음' 구현
+            const finalValue = (field === 'price' && value === '') ? null : value;
             await fetch(\`/api/menus/\${id}\`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ [field]: value })
+                body: JSON.stringify({ [field]: finalValue })
             });
         }
 
@@ -372,9 +377,13 @@ const adminPage = () => {
             loadOrders();
         }
 
+        function goHome() {
+            logout();
+            location.href = '/';
+        }
+
         function logout() {
             localStorage.removeItem('admin_token');
-            location.href = '/';
         }
 
         loadAdminData();
@@ -447,7 +456,9 @@ export const onRequest = async (context) => {
             }
             if (method === 'POST') {
                 const { sort_order, category, name, price } = await request.json();
-                await dbRun(env.DB, 'INSERT INTO menus (sort_order, category, name, price) VALUES (?, ?, ?, ?)', [sort_order || 0, category || '일반', name, price]);
+                // price가 빈 문자열이거나 null이면 null로 저장 (가격 옵션화)
+                const finalPrice = (price === '' || price === null) ? null : price;
+                await dbRun(env.DB, 'INSERT INTO menus (sort_order, category, name, price) VALUES (?, ?, ?, ?)', [sort_order || 0, category || '일반', name, finalPrice]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
             }
         }
@@ -457,7 +468,13 @@ export const onRequest = async (context) => {
             if (method === 'PUT') {
                 const updateData = await request.json();
                 const field = Object.keys(updateData)[0];
-                const value = updateData[field];
+                let value = updateData[field];
+                
+                // 가격 수정 시 빈 값일 경우 null 처리
+                if (field === 'price' && value === '') {
+                    value = null;
+                }
+                
                 await dbRun(env.DB, `UPDATE menus SET ${field} = ? WHERE id = ?`, [value, id]);
                 return new Response(JSON.stringify({ success: true }), { headers: { 'Content-Type': 'application/json' } });
             }
