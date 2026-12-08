@@ -2,6 +2,9 @@ name = "b2menu"
 compatibility_date = "2024-01-01"
 main = "src/index.ts"
 
+# Pages 배포를 위해 아래 설정을 반드시 추가하세요
+pages_build_output_dir = "." 
+
 [[d1_databases]]
 binding = "DB"
 database_name = "b2menu-db"
